@@ -1,0 +1,342 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Fuji Gold Loan Management System — professional SaaS design system.
+ * Deep navy chrome, near-white workspace, Fuji red for primary action.
+ * Outfit for headings, Figtree for body, tabular mono digits for figures.
+ * Never hardcode colours in components — use these semantic tokens.
+ */
+
+@theme inline {
+  --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand-red: var(--brand-red);
+  --color-brand-red-foreground: var(--brand-red-foreground);
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --shadow-card: 0 1px 2px 0 oklch(0.22 0.06 265 / 0.05);
+  --shadow-raised:
+    0 1px 2px 0 oklch(0.22 0.06 265 / 0.06), 0 2px 6px -2px oklch(0.22 0.06 265 / 0.08);
+  --shadow-panel: 0 16px 40px -20px oklch(0.22 0.06 265 / 0.28);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: oklch(0.978 0.005 264);
+  --foreground: oklch(0.24 0.045 264);
+  --surface: oklch(0.962 0.008 264);
+  --surface-foreground: oklch(0.24 0.045 264);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.045 264);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.045 264);
+
+  --primary: oklch(0.245 0.07 264);
+  --primary-foreground: oklch(0.99 0.003 264);
+  --primary-soft: oklch(0.945 0.022 264);
+
+  --secondary: oklch(0.955 0.01 264);
+  --secondary-foreground: oklch(0.3 0.06 264);
+  --muted: oklch(0.965 0.008 264);
+  --muted-foreground: oklch(0.52 0.028 264);
+  --accent: oklch(0.94 0.02 264);
+  --accent-foreground: oklch(0.28 0.065 264);
+
+  --brand-red: oklch(0.552 0.202 27.5);
+  --brand-red-foreground: oklch(0.99 0.003 264);
+  --gold: oklch(0.73 0.13 80);
+  --gold-foreground: oklch(0.26 0.05 60);
+
+  --success: oklch(0.55 0.12 155);
+  --success-foreground: oklch(0.99 0.003 264);
+  --warning: oklch(0.75 0.145 78);
+  --warning-foreground: oklch(0.25 0.05 60);
+  --info: oklch(0.56 0.115 250);
+  --info-foreground: oklch(0.99 0.003 264);
+  --destructive: oklch(0.552 0.202 27.5);
+  --destructive-foreground: oklch(0.99 0.003 264);
+
+  --border: oklch(0.918 0.008 264);
+  --border-strong: oklch(0.86 0.012 264);
+  --input: oklch(0.9 0.01 264);
+  --ring: oklch(0.42 0.09 264);
+
+  --chart-1: oklch(0.34 0.1 265);
+  --chart-2: oklch(0.552 0.202 27.5);
+  --chart-3: oklch(0.62 0.1 214);
+  --chart-4: oklch(0.73 0.13 80);
+  --chart-5: oklch(0.55 0.12 155);
+
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.35 0.035 260);
+  --sidebar-primary: oklch(0.55 0.22 260);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.965 0.025 255);
+  --sidebar-accent-foreground: oklch(0.48 0.22 260);
+  --sidebar-border: oklch(0.94 0.008 265);
+  --sidebar-ring: oklch(0.55 0.22 260);
+}
+
+.dark {
+  --background: oklch(0.175 0.038 265);
+  --foreground: oklch(0.96 0.008 264);
+  --surface: oklch(0.215 0.042 265);
+  --surface-foreground: oklch(0.96 0.008 264);
+  --card: oklch(0.222 0.042 265);
+  --card-foreground: oklch(0.96 0.008 264);
+  --popover: oklch(0.222 0.042 265);
+  --popover-foreground: oklch(0.96 0.008 264);
+
+  --primary: oklch(0.72 0.085 255);
+  --primary-foreground: oklch(0.175 0.038 265);
+  --primary-soft: oklch(0.29 0.055 264);
+
+  --secondary: oklch(0.27 0.045 265);
+  --secondary-foreground: oklch(0.96 0.008 264);
+  --muted: oklch(0.27 0.045 265);
+  --muted-foreground: oklch(0.73 0.025 264);
+  --accent: oklch(0.3 0.05 264);
+  --accent-foreground: oklch(0.96 0.008 264);
+
+  --brand-red: oklch(0.65 0.19 27.5);
+  --brand-red-foreground: oklch(0.99 0.003 264);
+  --gold: oklch(0.79 0.13 82);
+  --gold-foreground: oklch(0.22 0.04 60);
+
+  --success: oklch(0.68 0.13 155);
+  --success-foreground: oklch(0.175 0.038 265);
+  --warning: oklch(0.79 0.14 78);
+  --warning-foreground: oklch(0.22 0.04 60);
+  --info: oklch(0.68 0.11 250);
+  --info-foreground: oklch(0.175 0.038 265);
+  --destructive: oklch(0.65 0.19 27.5);
+  --destructive-foreground: oklch(0.99 0.003 264);
+
+  --border: oklch(1 0 0 / 12%);
+  --border-strong: oklch(1 0 0 / 20%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.6 0.09 255);
+
+  --chart-1: oklch(0.68 0.1 255);
+  --chart-2: oklch(0.65 0.19 27.5);
+  --chart-3: oklch(0.68 0.1 214);
+  --chart-4: oklch(0.79 0.13 82);
+  --chart-5: oklch(0.68 0.13 155);
+
+  --sidebar: oklch(0.195 0.042 265);
+  --sidebar-foreground: oklch(0.94 0.01 264);
+  --sidebar-primary: oklch(0.65 0.19 27.5);
+  --sidebar-primary-foreground: oklch(0.99 0.003 264);
+  --sidebar-accent: oklch(0.28 0.05 265);
+  --sidebar-accent-foreground: oklch(0.96 0.008 264);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.6 0.1 250);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  th {
+    font-weight: 600;
+  }
+
+  ::selection {
+    background-color: var(--color-primary-soft);
+  }
+}
+
+/* Tabular figures for money, weights and rates. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Compact uppercase label above data values and form fields. */
+@utility field-label {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+}
+
+/* Section heading inside forms and detail panels. */
+@utility section-title {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--color-foreground);
+}
+
+/* Dense banking table rows. */
+@utility data-table {
+  font-size: 0.8125rem;
+}
+
+/* Panel surface used for cards, queues and tables. */
+@utility panel {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* Thin, unobtrusive scrollbars for dense workspaces. */
+@utility scroll-slim {
+  scrollbar-width: thin;
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: var(--color-border-strong);
+  }
+}
+
+/* Print optimization for Statements, Receipts, Foreclosures, and Sanction Letters */
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm 10mm;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide app shell, navigation, modals backdrop, actions, headers */
+  nav,
+  aside,
+  header,
+  button,
+  .no-print,
+  [data-radix-portal] > div[data-state]:has(.no-print) button[aria-label="Close"],
+  .fixed.inset-0.bg-black\/80 {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  /* Ensure print target and its children are clearly visible */
+  .print-target,
+  .print-target * {
+    visibility: visible !important;
+  }
+
+  .print-target {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Flatten Radix dialog and overflow wrappers so contents don't get clipped */
+  [data-radix-dialog-content],
+  [role="dialog"] {
+    position: static !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+}
