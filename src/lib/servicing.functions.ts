@@ -225,7 +225,7 @@ export const disburseLoan = createServerFn({ method: "POST" })
       const { data: loanDetail } = await supabase
         .from("loan_applications")
         .select(
-          "id, loan_id, net_disbursement, sales_person_id, customers(first_name, last_name, mobile)",
+          "id, loan_id, case_type, previous_loan_id, net_disbursement, sales_person_id, customers(first_name, last_name, mobile)",
         )
         .eq("id", data.applicationId)
         .maybeSingle();
@@ -1081,12 +1081,45 @@ export const listQueue = createServerFn({ method: "POST" })
       const { data: rows, error } = await context.supabase
         .from("loan_applications")
         .select(
-          "id, loan_id, packet_number, status, case_type, loan_amount, net_disbursement, total_gold_value, total_22c_weight, ltv_percent, roi, tenure_months, created_at, submitted_at, approved_at, sales_person:profiles!sales_person_id(first_name, last_name, username), customers(first_name, middle_name, last_name, mobile)",
+          "id, loan_id, packet_number, status, case_type, loan_date, loan_amount, net_disbursement, gold_rate_per_gram, total_gold_value, total_22c_weight, ltv_percent, roi, tenure_months, created_at, submitted_at, approved_at, sales_person_id, sales_person:profiles!sales_person_id(first_name, last_name, username), customers(first_name, middle_name, last_name, mobile)",
         )
         .in("status", statuses)
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return { rows: rows ?? [], error: null };
+
+      const list = rows ?? [];
+      // Profiles RLS limits non-super-users to their own row, so resolve creator display
+      // names via supabaseAdmin for any loan where the join returned null.
+      const missingCreatorIds = Array.from(
+        new Set(
+          list
+            .filter((r) => !r.sales_person && r.sales_person_id)
+            .map((r) => r.sales_person_id as string),
+        ),
+      );
+      if (missingCreatorIds.length > 0) {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data: profiles } = await supabaseAdmin
+          .from("profiles")
+          .select("id, first_name, last_name, username")
+          .in("id", missingCreatorIds);
+        const profileMap = new Map(
+          (profiles ?? []).map((p) => [
+            p.id,
+            { first_name: p.first_name, last_name: p.last_name, username: p.username },
+          ]),
+        );
+        return {
+          rows: list.map((r) => ({
+            ...r,
+            sales_person:
+              r.sales_person ??
+              (r.sales_person_id ? (profileMap.get(r.sales_person_id) ?? null) : null),
+          })),
+          error: null,
+        };
+      }
+      return { rows: list, error: null };
     } catch {
       if (data.queue === "approvals") {
         return {
@@ -1098,6 +1131,7 @@ export const listQueue = createServerFn({ method: "POST" })
               status: "submitted" as const,
               loan_amount: 175000,
               net_disbursement: 173967.5,
+              gold_rate_per_gram: 6850,
               total_gold_value: 245000,
               total_22c_weight: 35.75,
               ltv_percent: 71.4,
@@ -1120,6 +1154,7 @@ export const listQueue = createServerFn({ method: "POST" })
               status: "under_review" as const,
               loan_amount: 320000,
               net_disbursement: 318110,
+              gold_rate_per_gram: 6850,
               total_gold_value: 450000,
               total_22c_weight: 65.4,
               ltv_percent: 71.1,
@@ -1148,6 +1183,7 @@ export const listQueue = createServerFn({ method: "POST" })
             status: "approved" as const,
             loan_amount: 250000,
             net_disbursement: 248525,
+            gold_rate_per_gram: 6850,
             total_gold_value: 350000,
             total_22c_weight: 51.1,
             ltv_percent: 71.4,

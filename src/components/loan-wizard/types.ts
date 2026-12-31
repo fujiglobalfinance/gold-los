@@ -147,7 +147,7 @@ export function initialWizardState(ratePerGram: number): WizardState {
       tenureMonths: 12,
       roi: 18,
       interestFrequency: "monthly",
-      disbursalMode: "neft",
+      disbursalMode: "imps",
       remarks: "",
     },
 

@@ -42,7 +42,9 @@ const FREQUENCY_DAYS: Record<WizardState["loan"]["interestFrequency"], number> =
 
 export function StepReview({ state, maxLtvPercent, gstPercent = GST_PERCENT }: Props) {
   const totals = goldTotals(state.ornaments, maxLtvPercent);
-  const selectedCharges = state.charges.filter((c) => c.selected);
+  const selectedCharges = state.charges.filter(
+    (c) => c.selected && (state.loan.caseType !== "fresh" || !/renewal/i.test(c.name)),
+  );
   const chargeRows = withGstCharges(selectedCharges, state.loan.loanAmount, gstPercent);
   const totalCharges = round(
     chargeRows.reduce((sum, row) => sum + chargeAmount(row, state.loan.loanAmount), 0),

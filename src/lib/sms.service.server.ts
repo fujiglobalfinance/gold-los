@@ -120,7 +120,7 @@ async function dispatchSms(params: {
         }),
       });
       responseData = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
-      status = resp.ok ? "sent" : "failed";
+      status = resp.ok && responseData["type"] !== "error" ? "sent" : "failed";
     } else if (provider === "stpl" && stplApiKey) {
       const sender = process.env["STPL_SENDER_ID"] || "FUJIGF";
 

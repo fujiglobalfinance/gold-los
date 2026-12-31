@@ -304,10 +304,14 @@
     visibility: hidden;
   }
 
-  /* Ensure print target and its children are clearly visible */
+  /* Ensure print target and its children (including document headers) are visible */
   .print-target,
   .print-target * {
     visibility: visible !important;
+  }
+
+  .print-target header {
+    display: block !important;
   }
 
   .print-target {
@@ -324,6 +328,11 @@
     overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  /* Full-page multi-page documents (e.g. Sanction Letter) must stay in normal flow so Chrome paginates properly */
+  .print-target.print-flow {
+    position: static !important;
   }
 
   /* Flatten Radix dialog and overflow wrappers so contents don't get clipped */

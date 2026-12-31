@@ -6,6 +6,7 @@ import { InfoTip } from "@/components/app/info-tip";
 import { GST_PERCENT } from "@/lib/constants";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -31,7 +32,9 @@ type Props = {
 export function StepBankCharges({ state, update, banks, gstPercent = GST_PERCENT }: Props) {
   const b = state.bank;
   const setBank = (patch: Partial<WizardState["bank"]>) => update({ bank: { ...b, ...patch } });
-  const selected = state.charges.filter((c) => c.selected);
+  const isFresh = state.loan.caseType === "fresh";
+  const visibleCharges = state.charges.filter((c) => !isFresh || !/renewal/i.test(c.name));
+  const selected = visibleCharges.filter((c) => c.selected);
   const rows = withGstCharges(selected, state.loan.loanAmount, gstPercent);
   const totalCharges = round(
     rows.reduce((sum, row) => sum + chargeAmount(row, state.loan.loanAmount), 0),
@@ -114,7 +117,7 @@ export function StepBankCharges({ state, update, banks, gstPercent = GST_PERCENT
         <div className="flex items-center gap-1.5">
           <p className="field-label">Charges</p>
           <InfoTip
-            text={`Fee percentages are set by an administrator under Settings. GST of ${gstPercent}% is added on every fee.`}
+            text={`Default fee percentages are set by an administrator under Settings and can be edited here for this loan. GST of ${gstPercent}% is added on every fee.`}
           />
         </div>
         <div className="mt-3 overflow-x-auto">
@@ -124,13 +127,13 @@ export function StepBankCharges({ state, update, banks, gstPercent = GST_PERCENT
                 <TableHead className="w-12">Apply</TableHead>
                 <TableHead>Charge</TableHead>
                 <TableHead className="w-28">Type</TableHead>
-                <TableHead className="w-28">Value</TableHead>
+                <TableHead className="w-32">Value</TableHead>
                 <TableHead className="w-32 text-right">Amount</TableHead>
                 <TableHead className="w-40">Deducted upfront</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {state.charges.length === 0 ? (
+              {visibleCharges.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center text-muted-foreground">
                     No charges configured.
@@ -138,35 +141,61 @@ export function StepBankCharges({ state, update, banks, gstPercent = GST_PERCENT
                 </TableRow>
               ) : (
                 <>
-                  {state.charges.map((charge, index) => (
-                    <TableRow key={`${charge.name}-${index}`}>
-                      <TableCell>
-                        <Checkbox
-                          checked={charge.selected}
-                          onCheckedChange={(checked) =>
-                            update({
-                              charges: state.charges.map((c, i) =>
-                                i === index ? { ...c, selected: Boolean(checked) } : c,
-                              ),
-                            })
-                          }
-                        />
-                      </TableCell>
-                      <TableCell className="font-medium">{charge.name}</TableCell>
-                      <TableCell>
-                        {charge.chargeType === "percentage" ? "Percentage" : "Flat"}
-                      </TableCell>
-                      <TableCell className="num">
-                        {charge.chargeType === "percentage"
-                          ? `${charge.value}%`
-                          : formatCurrency(charge.value)}
-                      </TableCell>
-                      <TableCell className="num text-right">
-                        {formatCurrency(chargeAmount(charge, state.loan.loanAmount))}
-                      </TableCell>
-                      <TableCell>{charge.deductAtDisbursement ? "Yes" : "No"}</TableCell>
-                    </TableRow>
-                  ))}
+                  {visibleCharges.map((charge) => {
+                    const chargeIndex = state.charges.indexOf(charge);
+                    const isProcessing = /processing/i.test(charge.name);
+                    return (
+                      <TableRow key={`${charge.name}-${chargeIndex}`}>
+                        <TableCell>
+                          <Checkbox
+                            checked={charge.selected}
+                            onCheckedChange={(checked) =>
+                              update({
+                                charges: state.charges.map((c, i) =>
+                                  i === chargeIndex ? { ...c, selected: Boolean(checked) } : c,
+                                ),
+                              })
+                            }
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">{charge.name}</TableCell>
+                        <TableCell>
+                          {charge.chargeType === "percentage" ? "Percentage" : "Flat"}
+                        </TableCell>
+                        <TableCell className="num">
+                          {charge.chargeType === "percentage" && isProcessing ? (
+                            <div className="relative w-24">
+                              <DecimalInput
+                                decimals={2}
+                                min={0}
+                                max={100}
+                                className="h-8 pr-6 text-xs"
+                                value={charge.value}
+                                onValueChange={(nextVal) =>
+                                  update({
+                                    charges: state.charges.map((c, i) =>
+                                      i === chargeIndex ? { ...c, value: nextVal } : c,
+                                    ),
+                                  })
+                                }
+                              />
+                              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                                %
+                              </span>
+                            </div>
+                          ) : charge.chargeType === "percentage" ? (
+                            `${charge.value}%`
+                          ) : (
+                            formatCurrency(charge.value)
+                          )}
+                        </TableCell>
+                        <TableCell className="num text-right">
+                          {formatCurrency(chargeAmount(charge, state.loan.loanAmount))}
+                        </TableCell>
+                        <TableCell>{charge.deductAtDisbursement ? "Yes" : "No"}</TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {rows
                     .filter((row) => row.isGst)
                     .map((row) => (

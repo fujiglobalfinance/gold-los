@@ -95,7 +95,7 @@ const loanDraftSchema = z.object({
     interestFrequency: z
       .enum(["monthly", "quarterly", "semi_annually", "annually"])
       .default("monthly"),
-    disbursalMode: z.enum(["cash", "neft", "rtgs", "imps"]).default("cash"),
+    disbursalMode: z.enum(["cash", "neft", "rtgs", "imps"]).default("imps"),
     goldRatePerGram: z.number().min(0).max(100000).default(6500),
     remarks: z.string().trim().max(1000).optional().default(""),
   }),
@@ -203,6 +203,25 @@ export const createLoanApplication = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // Pre-check packet number uniqueness across all loans (bypasses RLS) so the user
+    // gets a clear message instead of a raw Postgres unique constraint error.
+    const trimmedPacket = data.loan.packetNumber.trim();
+    if (trimmedPacket) {
+      const { data: packetConflict } = await supabaseAdmin
+        .from("loan_applications")
+        .select("loan_id")
+        .eq("packet_number", trimmedPacket)
+        .neq("loan_id", data.loan.loanId.trim())
+        .limit(1)
+        .maybeSingle();
+      if (packetConflict) {
+        return {
+          ok: false as const,
+          error: `Packet number "${trimmedPacket}" is already assigned to loan ${packetConflict.loan_id}. Please enter a unique packet number.`,
+        };
+      }
+    }
+
     // Call atomic PostgreSQL RPC function
     const rpcClient = supabaseAdmin as unknown as {
       rpc: (
@@ -293,6 +312,7 @@ type LoanSummaryRow = {
   status: "draft" | "submitted" | "approved" | "rejected" | "disbursed" | "active" | "closed";
   case_type: "fresh" | "bt" | "bt_topup" | "topup" | "new" | "takeover" | "renewal";
   loan_amount: number;
+  gold_rate_per_gram: number;
   total_22c_weight: number;
   total_gold_value: number;
   ltv_percent: number;
@@ -340,7 +360,7 @@ export const listLoans = createServerFn({ method: "POST" })
       let query = context.supabase
         .from("loan_applications")
         .select(
-          "id, loan_id, packet_number, status, case_type, loan_amount, total_22c_weight, total_gold_value, ltv_percent, roi, tenure_months, loan_date, created_at, sales_person:profiles!sales_person_id(first_name, last_name, username), customers(first_name, middle_name, last_name, mobile)",
+          "id, loan_id, packet_number, status, case_type, loan_amount, gold_rate_per_gram, total_22c_weight, total_gold_value, ltv_percent, roi, tenure_months, loan_date, created_at, sales_person:profiles!sales_person_id(first_name, last_name, username), customers(first_name, middle_name, last_name, mobile)",
         )
         .order("created_at", { ascending: false })
         .limit(data.limit);
@@ -373,6 +393,7 @@ export const listLoans = createServerFn({ method: "POST" })
             status: "active" as const,
             case_type: "new" as const,
             loan_amount: 150000,
+            gold_rate_per_gram: 6850,
             total_22c_weight: 30.5,
             total_gold_value: 208925,
             ltv_percent: 71.8,
@@ -393,6 +414,7 @@ export const listLoans = createServerFn({ method: "POST" })
             status: "active" as const,
             case_type: "new" as const,
             loan_amount: 280000,
+            gold_rate_per_gram: 6850,
             total_22c_weight: 58.2,
             total_gold_value: 398670,
             ltv_percent: 70.2,
@@ -413,6 +435,7 @@ export const listLoans = createServerFn({ method: "POST" })
             status: "submitted" as const,
             case_type: "new" as const,
             loan_amount: 95000,
+            gold_rate_per_gram: 6850,
             total_22c_weight: 19.8,
             total_gold_value: 135630,
             ltv_percent: 70.0,
@@ -504,6 +527,27 @@ export const getLoan = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // Profiles RLS restricts non-super-users to their own row, so resolve creator /
+    // approver display names via supabaseAdmin if the scoped lookup returned null.
+    let creatorProfile = creator.data;
+    if (!creatorProfile && base.sales_person_id) {
+      const { data: fallbackCreator } = await supabaseAdmin
+        .from("profiles")
+        .select("id, first_name, last_name, username, mobile, email")
+        .eq("id", base.sales_person_id)
+        .maybeSingle();
+      creatorProfile = fallbackCreator;
+    }
+    let approverProfile = approver.data;
+    if (!approverProfile && base.approved_by) {
+      const { data: fallbackApprover } = await supabaseAdmin
+        .from("profiles")
+        .select("id, first_name, last_name, username")
+        .eq("id", base.approved_by)
+        .maybeSingle();
+      approverProfile = fallbackApprover;
+    }
+
     // Generate signed URLs for private asset photos
     const photosWithUrls = await Promise.all(
       (assetPhotos.data ?? []).map(async (p) => {
@@ -555,8 +599,8 @@ export const getLoan = createServerFn({ method: "POST" })
 
     const loan = {
       ...base,
-      creator: creator.data ?? null,
-      approver: approver.data ?? null,
+      creator: creatorProfile ?? null,
+      approver: approverProfile ?? null,
       approvals: (approvals.data ?? []) as unknown as Array<{
         id: string;
         decision: string;
@@ -602,15 +646,41 @@ export const checkLoanIdAvailability = createServerFn({ method: "POST" })
     return { available: !existing };
   });
 
+/** Tells the wizard whether a packet number is still free across all loans. */
+export const checkPacketNumberAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        packetNumber: z.string().trim().min(1).max(20),
+        loanId: z.string().trim().optional().default(""),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }): Promise<{ available: boolean; existingLoanId: string | null }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let query = supabaseAdmin
+      .from("loan_applications")
+      .select("loan_id")
+      .eq("packet_number", data.packetNumber);
+    if (data.loanId) {
+      query = query.neq("loan_id", data.loanId);
+    }
+    const { data: existing } = await query.limit(1).maybeSingle();
+    return { available: !existing, existingLoanId: existing?.loan_id ?? null };
+  });
+
 /** Next free running number and packet number for a fresh application. */
 export const nextLoanNumbers = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ loanIdSerial: string; packetNumber: string }> => {
-    const { data: rows } = await context.supabase
+  .handler(async (): Promise<{ loanIdSerial: string; packetNumber: string }> => {
+    // Use supabaseAdmin so sales users still see the global max across all branches/users
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: rows } = await supabaseAdmin
       .from("loan_applications")
       .select("loan_id, packet_number")
       .order("created_at", { ascending: false })
-      .limit(400);
+      .limit(1000);
 
     let maxSerial = 100100;
     let maxPacket = 0;

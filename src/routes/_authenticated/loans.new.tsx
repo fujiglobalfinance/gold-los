@@ -47,9 +47,17 @@ import { getWizardMasters } from "@/lib/masters.functions";
 import { listActiveLoansForTransfer, type ActiveTransferLoan } from "@/lib/servicing.functions";
 
 export const Route = createFileRoute("/_authenticated/loans/new")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    draftId: typeof search["draftId"] === "string" ? (search["draftId"] as string) : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const rawType = search["type"];
+    const type =
+      rawType === "fresh" || rawType === "topup" || rawType === "renewal"
+        ? (rawType as "fresh" | "topup" | "renewal")
+        : undefined;
+    return {
+      draftId: typeof search["draftId"] === "string" ? (search["draftId"] as string) : undefined,
+      type,
+    };
+  },
   head: () => ({
     meta: [
       { title: "Create New Loan | Fuji Gold LOS" },
@@ -81,10 +89,42 @@ const STEPS = [
   "Review & Submit",
 ] as const;
 
+const isRenewalCharge = (name: string) => /renewal/i.test(name);
+
+function buildChargesForCaseType(
+  caseType: WizardState["loan"]["caseType"],
+  chargeMasters: Array<{ id: string; name: string }>,
+  defaultProcessingFee: number,
+  defaultRenewalFee: number,
+) {
+  const base = [
+    {
+      chargeMasterId: chargeMasters.find((c) => /processing/i.test(c.name))?.id ?? null,
+      name: "Processing Fees",
+      chargeType: "percentage" as const,
+      value: defaultProcessingFee,
+      deductAtDisbursement: true,
+      selected: true,
+    },
+  ];
+  if (caseType !== "fresh") {
+    base.push({
+      chargeMasterId: chargeMasters.find((c) => isRenewalCharge(c.name))?.id ?? null,
+      name: "Renewal Charges",
+      chargeType: "percentage" as const,
+      value: defaultRenewalFee,
+      deductAtDisbursement: true,
+      selected: true,
+    });
+  }
+  return base;
+}
+
 function NewLoanPage() {
   const navigate = useNavigate();
   const search = Route.useSearch();
   const draftId = search.draftId;
+  const requestedType = search.type;
 
   const fetchMasters = useServerFn(getWizardMasters);
   const fetchNumbers = useServerFn(nextLoanNumbers);
@@ -143,6 +183,10 @@ function NewLoanPage() {
 
   const maxLtv = Number(masters?.settings?.["max_ltv_percent"] ?? 75) || 75;
   const gstPercent = Number(masters?.settings?.["gst_percent"] ?? GST_PERCENT) || GST_PERCENT;
+  const rawProcFee = Number(masters?.settings?.["processing_fee_percent"]);
+  const defaultProcessingFee = Number.isFinite(rawProcFee) ? rawProcFee : 0.5;
+  const rawRenewalFee = Number(masters?.settings?.["renewal_fee_percent"]);
+  const defaultRenewalFee = Number.isFinite(rawRenewalFee) ? rawRenewalFee : 0.25;
 
   useEffect(() => {
     if (!masters || hydrated) return;
@@ -235,7 +279,7 @@ function NewLoanPage() {
           interestFrequency:
             (dLoan["interest_frequency"] as
               "monthly" | "quarterly" | "semi_annually" | "annually") ?? "monthly",
-          disbursalMode: (dLoan["disbursal_mode"] as "cash" | "neft" | "rtgs" | "imps") ?? "cash",
+          disbursalMode: (dLoan["disbursal_mode"] as "cash" | "neft" | "rtgs" | "imps") ?? "imps",
           remarks: (dLoan["remarks"] as string) ?? "",
         },
         bank: {
@@ -246,19 +290,27 @@ function NewLoanPage() {
           accountNumber: (bank?.["account_number"] as string) ?? "",
           accountHolderName: (bank?.["account_holder_name"] as string) ?? "",
         },
-        charges: (masters.charges ?? []).map((m) => {
-          const existing = charges.find(
-            (c) => c["charge_master_id"] === m.id || c["name"] === m.name,
-          );
-          return {
-            chargeMasterId: m.id,
-            name: m.name,
-            chargeType: m.charge_type,
-            value: Number(existing?.["value"] ?? m.value),
-            deductAtDisbursement: m.deduct_at_disbursement,
-            selected: !!existing,
-          };
-        }),
+        charges: (masters.charges ?? [])
+          .filter((m) => {
+            const ct = (dLoan["case_type"] as string) ?? "fresh";
+            const existing = charges.find(
+              (c) => c["charge_master_id"] === m.id || c["name"] === m.name,
+            );
+            return ct !== "fresh" || !isRenewalCharge(m.name) || !!existing;
+          })
+          .map((m) => {
+            const existing = charges.find(
+              (c) => c["charge_master_id"] === m.id || c["name"] === m.name,
+            );
+            return {
+              chargeMasterId: m.id,
+              name: m.name,
+              chargeType: m.charge_type,
+              value: Number(existing?.["value"] ?? m.value),
+              deductAtDisbursement: m.deduct_at_disbursement,
+              selected: !!existing,
+            };
+          }),
       });
       setHydrated(true);
       toast.info(`Editing saved draft: ${String(dLoan["loan_id"])}`);
@@ -277,7 +329,20 @@ function NewLoanPage() {
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw);
         if (parsed && typeof parsed === "object" && parsed.customer && parsed.ornaments) {
-          setState(parsed);
+          const restoredCaseType = parsed.loan?.caseType ?? "fresh";
+          const sanitizedCharges = Array.isArray(parsed.charges)
+            ? restoredCaseType === "fresh"
+              ? parsed.charges.filter(
+                  (c: { name?: string }) => !isRenewalCharge(String(c?.name ?? "")),
+                )
+              : parsed.charges
+            : buildChargesForCaseType(
+                restoredCaseType,
+                masters.charges ?? [],
+                defaultProcessingFee,
+                defaultRenewalFee,
+              );
+          setState({ ...parsed, charges: sanitizedCharges });
           setHydrated(true);
           toast.info("Resumed your unsaved loan application draft.", {
             description: "All entered details have been recovered.",
@@ -298,25 +363,12 @@ function NewLoanPage() {
 
     setState({
       ...initialWizardState(ratePerGram),
-      charges: [
-        {
-          chargeMasterId:
-            (masters.charges ?? []).find((c) => /processing/i.test(c.name))?.id ?? null,
-          name: "Processing Fees",
-          chargeType: "percentage" as const,
-          value: Number(masters.settings?.["processing_fee_percent"] ?? 0.5) || 0.5,
-          deductAtDisbursement: true,
-          selected: true,
-        },
-        {
-          chargeMasterId: (masters.charges ?? []).find((c) => /renewal/i.test(c.name))?.id ?? null,
-          name: "Renewal Charges",
-          chargeType: "percentage" as const,
-          value: Number(masters.settings?.["renewal_fee_percent"] ?? 0.25) || 0.25,
-          deductAtDisbursement: true,
-          selected: true,
-        },
-      ],
+      charges: buildChargesForCaseType(
+        "fresh",
+        masters.charges ?? [],
+        defaultProcessingFee,
+        defaultRenewalFee,
+      ),
       loan: {
         ...initialWizardState(ratePerGram).loan,
         loanIdSerial: numbers.loanIdSerial,
@@ -326,7 +378,46 @@ function NewLoanPage() {
     });
     setHydrated(true);
     setTypeSelectionOpen(true);
-  }, [masters, numbers, ratePerGram, hydrated, draftId, draftQuery.isLoading, draftQuery.data]);
+  }, [
+    masters,
+    numbers,
+    ratePerGram,
+    hydrated,
+    draftId,
+    draftQuery.isLoading,
+    draftQuery.data,
+    defaultProcessingFee,
+    defaultRenewalFee,
+  ]);
+
+  // Apply origination type passed via URL query (e.g. from sidebar submenu links).
+  useEffect(() => {
+    if (!hydrated || draftId || !requestedType) return;
+    if (requestedType === "fresh") {
+      setState((prev) => ({
+        ...prev,
+        charges: prev.charges.filter((c) => !isRenewalCharge(c.name)),
+        loan: {
+          ...prev.loan,
+          caseType: "fresh",
+          previousLoanId: null,
+          previousLoanClosureAmount: 0,
+          previousLoanOutstandingPrincipal: 0,
+          previousLoanInterestDue: 0,
+          previousLoanPenalty: 0,
+        },
+      }));
+      setLoanTypeConfirmed(true);
+      setTypeSelectionOpen(false);
+      setSelectingActiveLoanType(null);
+      setStep(0);
+    } else {
+      setLoanTypeConfirmed(false);
+      setTypeSelectionOpen(true);
+      setSelectingActiveLoanType(requestedType);
+      setActiveLoanSearch("");
+    }
+  }, [hydrated, draftId, requestedType]);
 
   // Continuously persist state to localStorage only for fresh drafts so long pauses/reloads don't lose data
   useEffect(() => {
@@ -343,6 +434,7 @@ function NewLoanPage() {
   function handleSelectFreshLoan() {
     setState((prev) => ({
       ...prev,
+      charges: prev.charges.filter((c) => !isRenewalCharge(c.name)),
       loan: {
         ...prev.loan,
         caseType: "fresh",
@@ -370,85 +462,103 @@ function NewLoanPage() {
     const photos = selectedLoan.loan_asset_photos ?? [];
     const bank = selectedLoan.loan_bank_details;
 
-    setState((prev) => ({
-      ...prev,
-      ornaments: assets.length
-        ? assets.map((a: NonNullable<ActiveTransferLoan["loan_assets"]>[number]) => ({
-            clientId: a.id || crypto.randomUUID(),
-            itemName: a.item_name || "",
-            otherOrnamentName: a.other_ornament_name || "",
-            carat: Number(a.carat) || 22,
-            quantity: Number(a.quantity) || 1,
-            ratePerGram: Number(a.rate_per_gram) || ratePerGram,
-            grossWeight: Number(a.gross_weight) || 0,
-            stoneWeight: Number(a.stone_weight) || 0,
-          }))
-        : prev.ornaments,
-      assetPhotos: photos.map(
-        (p: NonNullable<ActiveTransferLoan["loan_asset_photos"]>[number]) => ({
-          filePath: p.file_path || "",
-          caption: p.caption || "",
-        }),
-      ),
-      customer: {
-        firstName: cust?.first_name ?? "",
-        middleName: cust?.middle_name ?? "",
-        lastName: cust?.last_name ?? "",
-        fatherName: cust?.father_name ?? "",
-        motherName: cust?.mother_name ?? "",
-        spouseName: cust?.spouse_name ?? "",
-        dateOfBirth: cust?.date_of_birth ?? "",
-        gender: cust?.gender || "male",
-        maritalStatus: cust?.marital_status || "single",
-        education: cust?.education ?? "",
-        occupationType: cust?.occupation_type ?? "",
-        purposeOfLoan: cust?.purpose_of_loan ?? "",
-        purposeOther: "",
-        mobile: cust?.mobile ?? "",
-        photoPath: cust?.photo_path ?? null,
-      },
-      address: {
-        line1: addr?.line1 ?? "",
-        city: addr?.city ?? "",
-        district: addr?.district ?? "",
-        state: addr?.state ?? "Rajasthan",
-        pincode: addr?.pincode ?? "",
-      },
-      nominee: {
-        name: cust?.nominee_name ?? "",
-        relation: cust?.nominee_relation ?? "Spouse",
-        mobile: cust?.nominee_mobile ?? "",
-        address: cust?.nominee_address ?? "",
-      },
-      kyc: kyc.map((k: NonNullable<ActiveTransferLoan["customer_kyc"]>[number]) => ({
-        clientId: k.id || crypto.randomUUID(),
-        documentType: k.document_type || "",
-        documentNumber: k.document_number || "",
-        documentName: k.document_name || "",
-        filePath: k.file_path || null,
-      })),
-      loan: {
-        ...prev.loan,
-        caseType: transferType,
-        previousLoanId: selectedLoan.loan_id,
-        previousLoanClosureAmount: Number(selectedLoan.closureAmount || 0),
-        previousLoanOutstandingPrincipal: Number(selectedLoan.principalOutstanding || 0),
-        previousLoanInterestDue: Number(selectedLoan.interestDueAsOnDate || 0),
-        previousLoanPenalty: Number(selectedLoan.penalInterestAsOnDate || 0),
-        goldOwnership: selectedLoan.gold_ownership || "Self-Purchased",
-        roi: Number(selectedLoan.roi) || 12,
-        tenureMonths: Number(selectedLoan.tenure_months) || 12,
-        branchId: selectedLoan.branch_id || prev.loan.branchId,
-      },
-      bank: {
-        bankId: bank?.bank_id ?? null,
-        bankName: bank?.bank_name ?? "",
-        ifscCode: bank?.ifsc_code ?? "",
-        branchName: bank?.branch_name ?? "",
-        accountNumber: bank?.account_number ?? "",
-        accountHolderName: bank?.account_holder_name ?? "",
-      },
-    }));
+    setState((prev) => {
+      const hasRenewal = prev.charges.some((c) => isRenewalCharge(c.name));
+      const nextCharges = hasRenewal
+        ? prev.charges
+        : [
+            ...prev.charges,
+            {
+              chargeMasterId:
+                (masters?.charges ?? []).find((c) => isRenewalCharge(c.name))?.id ?? null,
+              name: "Renewal Charges",
+              chargeType: "percentage" as const,
+              value: defaultRenewalFee,
+              deductAtDisbursement: true,
+              selected: true,
+            },
+          ];
+      return {
+        ...prev,
+        charges: nextCharges,
+        ornaments: assets.length
+          ? assets.map((a: NonNullable<ActiveTransferLoan["loan_assets"]>[number]) => ({
+              clientId: a.id || crypto.randomUUID(),
+              itemName: a.item_name || "",
+              otherOrnamentName: a.other_ornament_name || "",
+              carat: Number(a.carat) || 22,
+              quantity: Number(a.quantity) || 1,
+              ratePerGram: Number(a.rate_per_gram) || ratePerGram,
+              grossWeight: Number(a.gross_weight) || 0,
+              stoneWeight: Number(a.stone_weight) || 0,
+            }))
+          : prev.ornaments,
+        assetPhotos: photos.map(
+          (p: NonNullable<ActiveTransferLoan["loan_asset_photos"]>[number]) => ({
+            filePath: p.file_path || "",
+            caption: p.caption || "",
+          }),
+        ),
+        customer: {
+          firstName: cust?.first_name ?? "",
+          middleName: cust?.middle_name ?? "",
+          lastName: cust?.last_name ?? "",
+          fatherName: cust?.father_name ?? "",
+          motherName: cust?.mother_name ?? "",
+          spouseName: cust?.spouse_name ?? "",
+          dateOfBirth: cust?.date_of_birth ?? "",
+          gender: cust?.gender || "male",
+          maritalStatus: cust?.marital_status || "single",
+          education: cust?.education ?? "",
+          occupationType: cust?.occupation_type ?? "",
+          purposeOfLoan: cust?.purpose_of_loan ?? "",
+          purposeOther: "",
+          mobile: cust?.mobile ?? "",
+          photoPath: cust?.photo_path ?? null,
+        },
+        address: {
+          line1: addr?.line1 ?? "",
+          city: addr?.city ?? "",
+          district: addr?.district ?? "",
+          state: addr?.state ?? "Rajasthan",
+          pincode: addr?.pincode ?? "",
+        },
+        nominee: {
+          name: cust?.nominee_name ?? "",
+          relation: cust?.nominee_relation ?? "Spouse",
+          mobile: cust?.nominee_mobile ?? "",
+          address: cust?.nominee_address ?? "",
+        },
+        kyc: kyc.map((k: NonNullable<ActiveTransferLoan["customer_kyc"]>[number]) => ({
+          clientId: k.id || crypto.randomUUID(),
+          documentType: k.document_type || "",
+          documentNumber: k.document_number || "",
+          documentName: k.document_name || "",
+          filePath: k.file_path || null,
+        })),
+        loan: {
+          ...prev.loan,
+          caseType: transferType,
+          previousLoanId: selectedLoan.loan_id,
+          previousLoanClosureAmount: Number(selectedLoan.closureAmount || 0),
+          previousLoanOutstandingPrincipal: Number(selectedLoan.principalOutstanding || 0),
+          previousLoanInterestDue: Number(selectedLoan.interestDueAsOnDate || 0),
+          previousLoanPenalty: Number(selectedLoan.penalInterestAsOnDate || 0),
+          goldOwnership: selectedLoan.gold_ownership || "Self-Purchased",
+          roi: Number(selectedLoan.roi) || 12,
+          tenureMonths: Number(selectedLoan.tenure_months) || 12,
+          branchId: selectedLoan.branch_id || prev.loan.branchId,
+        },
+        bank: {
+          bankId: bank?.bank_id ?? null,
+          bankName: bank?.bank_name ?? "",
+          ifscCode: bank?.ifsc_code ?? "",
+          branchName: bank?.branch_name ?? "",
+          accountNumber: bank?.account_number ?? "",
+          accountHolderName: bank?.account_holder_name ?? "",
+        },
+      };
+    });
 
     setLoanTypeConfirmed(true);
     setTypeSelectionOpen(false);
@@ -505,7 +615,9 @@ function NewLoanPage() {
           },
           bank: state.bank,
           charges: withGstCharges(
-            state.charges.filter((c) => c.selected),
+            state.charges.filter(
+              (c) => c.selected && (state.loan.caseType !== "fresh" || !isRenewalCharge(c.name)),
+            ),
             state.loan.loanAmount,
             gstPercent,
           ).map(({ chargeMasterId, name, chargeType, value, deductAtDisbursement }) => ({

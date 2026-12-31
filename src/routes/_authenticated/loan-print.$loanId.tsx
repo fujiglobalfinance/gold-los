@@ -180,9 +180,11 @@ function LoanPrintPage() {
     .replace(/_/g, " ")
     .toUpperCase();
 
-  const loanDate = new Date(
-    String(loan["loan_date"] ?? loan["created_at"] ?? new Date().toISOString()),
-  );
+  const rawLoanDate = String(loan["loan_date"] ?? loan["created_at"] ?? new Date().toISOString());
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawLoanDate.trim());
+  const loanDate = dateOnlyMatch
+    ? new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]))
+    : new Date(rawLoanDate);
   const maturityDate = new Date(loanDate.getTime() + 360 * 86400000);
 
   const rawCaseType = String(loan["case_type"] ?? "fresh").toLowerCase();
@@ -237,7 +239,7 @@ function LoanPrintPage() {
       </div>
 
       {/* Printable Sanction Letter Sheet */}
-      <div className="mx-auto w-full max-w-[54rem] rounded-xl border border-slate-200 bg-white p-7 text-[0.8rem] leading-relaxed text-slate-900 shadow-xl print:m-0 print:w-full print:max-w-none print:border-none print:p-0 print:shadow-none">
+      <div className="print-target print-flow mx-auto w-full max-w-[54rem] rounded-xl border border-slate-200 bg-white p-7 text-[0.8rem] leading-relaxed text-slate-900 shadow-xl print:m-0 print:w-full print:max-w-none print:border-none print:p-0 print:shadow-none">
         {/* Header with Company Logo & Name matching Logo Theme Color */}
         <header className="border-b-2 border-[#1e3a8a] pb-4">
           <div className="flex items-center justify-between gap-4">

@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { LOAN_STATUS_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDate, formatNumber, fullName } from "@/lib/format";
+import { periodicInterest } from "@/lib/gold";
 import { getLoan } from "@/lib/loans.functions";
 
 export const Route = createFileRoute("/_authenticated/loans/$loanId")({
@@ -198,7 +199,7 @@ function LoanDetailPage() {
         </Button>
         {loan.status === "draft" ? (
           <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white">
-            <Link to="/loans/new" search={{ draftId: loan.loan_id }}>
+            <Link to="/loans/new" search={{ draftId: loan.loan_id, type: undefined }}>
               <FileText className="mr-2 size-4" />
               Edit Draft
             </Link>
@@ -227,7 +228,7 @@ function LoanDetailPage() {
                 </p>
                 <span className="text-xs text-emerald-700">{formatDate(approvedDate)}</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-3 pt-1 text-xs text-emerald-800">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 pt-1 text-xs text-emerald-800">
                 <div>
                   <span className="text-emerald-600/90 font-medium block">Approved Amount</span>
                   <span className="font-bold text-sm text-emerald-950">
@@ -246,6 +247,18 @@ function LoanDetailPage() {
                   <span className="text-emerald-600/90 font-medium block">Tenure</span>
                   <span className="font-bold text-sm text-emerald-950">
                     {latestApproval?.tenure_months ?? loan.tenure_months} months
+                  </span>
+                </div>
+                <div>
+                  <span className="text-emerald-600/90 font-medium block">EMI Amount</span>
+                  <span className="num font-bold text-sm text-emerald-950">
+                    {formatCurrency(
+                      periodicInterest(
+                        Number(latestApproval?.sanctioned_amount ?? loan.loan_amount),
+                        Number(latestApproval?.roi ?? loan.roi),
+                        1,
+                      ),
+                    )}
                   </span>
                 </div>
               </div>
@@ -348,11 +361,16 @@ function LoanDetailPage() {
           <Row label="Loan amount" value={formatCurrency(Number(loan.loan_amount))} />
           <Row label="Net disbursement" value={formatCurrency(Number(loan.net_disbursement))} />
           <Row label="22C weight" value={`${formatNumber(Number(loan.total_22c_weight), 2)} g`} />
+          <Row
+            label="Gross weight"
+            value={`${formatNumber(Number(loan.total_gross_weight), 2)} g`}
+          />
+          <Row label="RPG" value={`${formatCurrency(Number(loan.gold_rate_per_gram))}/g`} />
           <Row label="Gold value" value={formatCurrency(Number(loan.total_gold_value))} />
           <Row label="Rate of interest" value={`${formatNumber(Number(loan.roi))}% p.a.`} />
           <Row label="Tenure" value={`${loan.tenure_months} months`} />
           <Row label="Maturity" value={formatDate(loan.maturity_date)} />
-          <Row label="Total charges" value={formatCurrency(Number(loan.total_charges))} />
+          <Row label="Processing fees" value={formatCurrency(Number(loan.total_charges))} />
           <Row label="Purpose" value={customer?.purpose_of_loan ?? "—"} />
         </dl>
       </Card>

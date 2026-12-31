@@ -10,8 +10,11 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search,
   Settings,
+  Sparkles,
+  TrendingUp,
   UserRound,
   Wallet,
   X,
@@ -78,6 +81,33 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const LOAN_ORIGINATION_ITEMS = [
+  {
+    label: "Create Fresh Loan",
+    type: "fresh" as const,
+    icon: Sparkles,
+    description: "New gold loan with appraisal, KYC, and full payout.",
+    activeClass: "bg-emerald-50 text-emerald-700 font-semibold",
+    iconActiveClass: "text-emerald-600",
+  },
+  {
+    label: "Create Top-Up Loan",
+    type: "topup" as const,
+    icon: TrendingUp,
+    description: "Enhance an active loan; settles prior dues from payout.",
+    activeClass: "bg-amber-50 text-amber-800 font-semibold",
+    iconActiveClass: "text-amber-600",
+  },
+  {
+    label: "Renew Loan",
+    type: "renewal" as const,
+    icon: RefreshCw,
+    description: "Renew an active loan for a new term and loan ID.",
+    activeClass: "bg-blue-50 text-blue-700 font-semibold",
+    iconActiveClass: "text-blue-600",
+  },
+];
+
 function useVisibleItems() {
   const { can, isSuperUser, isIdentityPending } = useStaff();
 
@@ -138,8 +168,17 @@ function PendingBadge({ count, dotOnly }: { count: number; dotOnly?: boolean }) 
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { items, isIdentityPending } = useVisibleItems();
+  const { can, isSuperUser } = useStaff();
+  const canCreateLoan = can("loan.create") || isSuperUser;
   const pending = usePendingCounts();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const locationSearch = useRouterState({
+    select: (s) => s.location.search as Record<string, unknown>,
+  });
+  const activeLoanType =
+    pathname === "/loans/new" && typeof locationSearch["type"] === "string"
+      ? (locationSearch["type"] as string)
+      : null;
 
   if (isIdentityPending) {
     return (
@@ -155,7 +194,10 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
     <TooltipProvider delayDuration={200}>
       <nav className="flex-1 overflow-hidden px-3 py-3 space-y-1">
         {items.map((item) => {
-          const active = isItemActive(pathname, item);
+          const active =
+            item.to === "/loans" && pathname === "/loans/new" && activeLoanType
+              ? false
+              : isItemActive(pathname, item);
           const hasPending = (pending[item.to] ?? 0) > 0;
 
           const link = (
@@ -210,6 +252,62 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
               ) : (
                 link
               )}
+
+              {item.to === "/loans" && canCreateLoan ? (
+                <div
+                  className={cn(
+                    collapsed
+                      ? "mt-1 flex flex-col items-center gap-0.5"
+                      : "mt-1 ml-5 space-y-0.5 border-l border-slate-200/80 pl-2.5",
+                  )}
+                >
+                  {LOAN_ORIGINATION_ITEMS.map((sub) => {
+                    const subActive = activeLoanType === sub.type;
+                    const subLink = (
+                      <Link
+                        to="/loans/new"
+                        search={{ draftId: undefined, type: sub.type }}
+                        onClick={onNavigate}
+                        aria-current={subActive ? "page" : undefined}
+                        className={cn(
+                          "group flex items-center rounded-lg text-[0.78rem] transition-all duration-150 select-none",
+                          collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5",
+                          subActive
+                            ? sub.activeClass
+                            : "text-slate-500 hover:bg-slate-100/70 hover:text-slate-900 font-medium",
+                        )}
+                      >
+                        <sub.icon
+                          className={cn(
+                            "size-3.5 shrink-0 transition-colors",
+                            subActive
+                              ? sub.iconActiveClass
+                              : "text-slate-400 group-hover:text-slate-700",
+                          )}
+                          strokeWidth={subActive ? 2.2 : 1.8}
+                        />
+                        {!collapsed ? <span className="truncate">{sub.label}</span> : null}
+                      </Link>
+                    );
+
+                    return (
+                      <Tooltip key={sub.type}>
+                        <TooltipTrigger asChild>{subLink}</TooltipTrigger>
+                        <TooltipContent
+                          side="right"
+                          sideOffset={8}
+                          className="max-w-56 rounded-lg shadow-md text-xs leading-snug"
+                        >
+                          {collapsed ? <p className="font-semibold mb-0.5">{sub.label}</p> : null}
+                          <p className={collapsed ? "text-[11px] opacity-90" : "font-normal"}>
+                            {sub.description}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           );
         })}

@@ -23,7 +23,7 @@ import {
 } from "@/lib/constants";
 import { formatCurrency, toISODate } from "@/lib/format";
 import { goldTotals, periodicInterest } from "@/lib/gold";
-import { checkLoanIdAvailability } from "@/lib/loans.functions";
+import { checkLoanIdAvailability, checkPacketNumberAvailability } from "@/lib/loans.functions";
 import type { WizardState } from "@/components/loan-wizard/types";
 
 type Props = {
@@ -41,7 +41,42 @@ export function StepTerms({ state, update, branches, maxLtvPercent }: Props) {
   const overLimit = l.loanAmount > eligibleAmount;
 
   const checkAvailability = useServerFn(checkLoanIdAvailability);
+  const checkPacket = useServerFn(checkPacketNumberAvailability);
   const [idStatus, setIdStatus] = useState<"idle" | "checking" | "free" | "taken">("idle");
+  const [packetStatus, setPacketStatus] = useState<{
+    state: "idle" | "checking" | "free" | "taken";
+    existingLoanId?: string | null;
+  }>({ state: "idle" });
+
+  useEffect(() => {
+    const packet = l.packetNumber.trim();
+    if (!packet) {
+      setPacketStatus({ state: "idle" });
+      return;
+    }
+    let active = true;
+    setPacketStatus({ state: "checking" });
+    const timer = setTimeout(() => {
+      void checkPacket({
+        data: { packetNumber: packet, loanId: `${LOAN_ID_PREFIX}${l.loanIdSerial.trim()}` },
+      })
+        .then((result) => {
+          if (active) {
+            setPacketStatus({
+              state: result.available ? "free" : "taken",
+              existingLoanId: result.existingLoanId,
+            });
+          }
+        })
+        .catch(() => {
+          if (active) setPacketStatus({ state: "idle" });
+        });
+    }, 400);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [l.packetNumber, l.loanIdSerial, checkPacket]);
 
   useEffect(() => {
     const serial = l.loanIdSerial.trim();
@@ -135,6 +170,22 @@ export function StepTerms({ state, update, branches, maxLtvPercent }: Props) {
               value={l.packetNumber}
               onChange={(e) => setLoan({ packetNumber: e.target.value.replace(/\D/g, "") })}
             />
+            {packetStatus.state === "checking" ? (
+              <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" /> Checking packet number…
+              </p>
+            ) : null}
+            {packetStatus.state === "free" ? (
+              <p className="flex items-center gap-1 text-xs text-success">
+                <CheckCircle2 className="size-3" /> This packet number is available.
+              </p>
+            ) : null}
+            {packetStatus.state === "taken" ? (
+              <p className="flex items-center gap-1 text-xs text-destructive">
+                <AlertTriangle className="size-3" /> Already used on loan{" "}
+                {packetStatus.existingLoanId || "another loan"}. Choose another packet number.
+              </p>
+            ) : null}
           </div>
         </div>
       </Card>

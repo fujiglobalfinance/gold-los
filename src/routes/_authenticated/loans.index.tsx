@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Search, Wallet } from "lucide-react";
+import { Search, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { AccessGuard } from "@/components/app/access-guard";
 import { EmptyState } from "@/components/app/empty-state";
-import { PageToolbar } from "@/components/app/page-toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -72,7 +71,7 @@ type LoanRow = Awaited<ReturnType<typeof listLoans>>["rows"][number];
 
 function LoansPage() {
   const fetchLoans = useServerFn(listLoans);
-  const { can, isSuperUser, roles } = useStaff();
+  const { isSuperUser, roles } = useStaff();
   const canSeeDrafts = isSuperUser || roles.includes("gold_loan_sales_person");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -86,7 +85,7 @@ function LoansPage() {
     data?.rows ?? [],
     {
       loan_id: (r) => r.loan_id,
-      packet_number: (r) => Number(String(r.packet_number).replace(/\D/g, "")),
+      rpg: (r) => Number(r.gold_rate_per_gram ?? 0),
       customer: (r) => (r.customers ? fullName(r.customers) : ""),
       weight: (r) => Number(r.total_22c_weight),
       gold_value: (r) => Number(r.total_gold_value),
@@ -100,17 +99,6 @@ function LoansPage() {
 
   return (
     <>
-      {can("loan.create") ? (
-        <PageToolbar>
-          <Button asChild>
-            <Link to="/loans/new" search={{ draftId: undefined }}>
-              <Plus className="mr-2 size-4" />
-              Create New Loan
-            </Link>
-          </Button>
-        </PageToolbar>
-      ) : null}
-
       <Card className="p-6 rounded-2xl border border-slate-200/70 bg-white shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-56 flex-1">
@@ -161,7 +149,7 @@ function LoansPage() {
               <TableHeader>
                 <TableRow>
                   <SortHead label="Loan No." sortKey="loan_id" sort={sort} onToggle={toggle} />
-                  <SortHead label="Packet" sortKey="packet_number" sort={sort} onToggle={toggle} />
+                  <SortHead label="RPG" sortKey="rpg" sort={sort} onToggle={toggle} align="right" />
                   <SortHead label="Customer" sortKey="customer" sort={sort} onToggle={toggle} />
                   <SortHead
                     label="22C Wt (g)"
@@ -203,7 +191,9 @@ function LoansPage() {
                         {loan.loan_id}
                       </Link>
                     </TableCell>
-                    <TableCell className="num">{loan.packet_number}</TableCell>
+                    <TableCell className="num text-right">
+                      {formatCurrency(Number(loan.gold_rate_per_gram ?? 0))}/g
+                    </TableCell>
                     <TableCell>{loan.customers ? fullName(loan.customers) : "—"}</TableCell>
                     <TableCell className="num text-right">
                       {formatNumber(Number(loan.total_22c_weight), 2)}
@@ -244,7 +234,10 @@ function LoansPage() {
                             size="sm"
                             className="h-7 text-xs border-blue-200 text-blue-600 hover:bg-blue-50"
                           >
-                            <Link to="/loans/new" search={{ draftId: loan.loan_id }}>
+                            <Link
+                              to="/loans/new"
+                              search={{ draftId: loan.loan_id, type: undefined }}
+                            >
                               Edit
                             </Link>
                           </Button>

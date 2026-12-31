@@ -74,6 +74,7 @@ type Row = {
   loan_amount: number;
   net_disbursement: number;
   approved_at: string | null;
+  loan_date?: string | null;
   created_at: string;
   case_type?: string | null;
   sales_person: { first_name: string; last_name: string; username: string } | null;
@@ -112,6 +113,7 @@ function DisbursalsPage() {
     setCashAmount(0);
     setBankAmount(net);
     setReference("");
+    setDate(row.loan_date ? String(row.loan_date).slice(0, 10) : toISODate(new Date()));
     setNotes({});
     setConfirming(false);
     setStatutoryConfirmed(false);

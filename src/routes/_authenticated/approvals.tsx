@@ -61,6 +61,7 @@ type Row = {
   loan_id: string;
   packet_number: string;
   loan_amount: number;
+  gold_rate_per_gram: number;
   total_gold_value: number;
   total_22c_weight: number;
   roi: number;
@@ -128,6 +129,7 @@ function ApprovalsPage() {
       customer: (r) => (r.customers ? fullName(r.customers) : ""),
       loan_amount: (r) => Number(r.loan_amount),
       total_gold_value: (r) => Number(r.total_gold_value),
+      rpg: (r) => Number(r.gold_rate_per_gram ?? 0),
       roi: (r) => Number(r.roi),
       submitted: (r) => r.submitted_at ?? r.created_at,
     },
@@ -179,6 +181,7 @@ function ApprovalsPage() {
                     onToggle={toggle}
                     align="right"
                   />
+                  <SortHead label="RPG" sortKey="rpg" sort={sort} onToggle={toggle} align="right" />
                   <SortHead label="ROI" sortKey="roi" sort={sort} onToggle={toggle} align="right" />
                   <SortHead label="Submitted" sortKey="submitted" sort={sort} onToggle={toggle} />
                   <TableHead>Created By</TableHead>
@@ -203,6 +206,9 @@ function ApprovalsPage() {
                     </TableCell>
                     <TableCell className="num text-right">
                       {formatCurrency(Number(row.total_gold_value))}
+                    </TableCell>
+                    <TableCell className="num text-right">
+                      {formatCurrency(Number(row.gold_rate_per_gram ?? 0))}/g
                     </TableCell>
                     <TableCell className="num text-right">
                       {formatPercent(Number(row.roi))}
@@ -275,6 +281,12 @@ function ApprovalsPage() {
                 <dt className="field-label">Appraised value</dt>
                 <dd className="num mt-0.5 font-medium">
                   {formatCurrency(Number(active.total_gold_value))}
+                </dd>
+              </div>
+              <div>
+                <dt className="field-label">RPG</dt>
+                <dd className="num mt-0.5 font-medium">
+                  {formatCurrency(Number(active.gold_rate_per_gram ?? 0))}/g
                 </dd>
               </div>
               <div className="sm:col-span-2 pt-2 border-t border-border flex items-center justify-between text-xs">
